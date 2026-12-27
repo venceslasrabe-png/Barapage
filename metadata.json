@@ -1,0 +1,6 @@
+{
+  "name": "Bara Page",
+  "description": "Générateur de tunnels de vente, pages de vente et sites vitrines propulsé par l'IA, prêt en 10 minutes pour encaisser ou envoyer sur WhatsApp.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
