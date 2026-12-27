@@ -595,7 +595,7 @@ export function FunnelEditor({
                     </span>
                     <input
                       type="file"
-                      accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif"
+                      accept="image/*"
                       onChange={handleLogoUpload}
                       disabled={uploadingLogo}
                       className="sr-only"
@@ -731,7 +731,7 @@ export function FunnelEditor({
                         </span>
                         <input
                           type="file"
-                          accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif"
+                          accept="image/*"
                           onChange={handleImageUpload}
                           disabled={uploadingImage}
                           className="sr-only"

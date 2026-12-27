@@ -477,7 +477,7 @@ export function SalesPage({
                     </span>
                     <input
                       type="file"
-                      accept="image/png,image/jpeg,image/webp,image/gif"
+                      accept="image/*"
                       onChange={handleUploadCover}
                       disabled={uploadingCover}
                       className="sr-only"

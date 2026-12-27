@@ -1,9 +1,9 @@
 import {
   CANONICAL_PAGE_ORDER,
   DEFAULT_IMAGES,
-  FunnelProject,
   THEME_PRESETS,
-} from './types';
+} from './types.ts';
+import type { FunnelProject } from './types.ts';
 
 export const SEED_FUNNELS: FunnelProject[] = [
   {

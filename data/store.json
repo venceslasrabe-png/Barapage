@@ -1,6 +1,141 @@
 {
   "funnels": [
     {
+      "id": "fnl-e02e07e9",
+      "slug": "test",
+      "title": "Test",
+      "brandName": "Test",
+      "showBrandNameWithLogo": false,
+      "target": "pme",
+      "tone": "direct",
+      "status": "brouillon",
+      "createdAt": "2026-12-27T12:20:14.427Z",
+      "updatedAt": "2026-12-27T12:20:14.427Z",
+      "offerSummary": "Pack test",
+      "audienceSummary": "PME",
+      "promiseSummary": "Vendre plus vite",
+      "pageOrder": [
+        "capture",
+        "remerciement",
+        "vente"
+      ],
+      "theme": {
+        "id": "barapage-officiel",
+        "name": "Barapage (Marine & Orange)",
+        "primaryColor": "#EA580C",
+        "accentColor": "#0F1F38",
+        "backgroundColor": "#FFFFFF",
+        "surfaceColor": "#F8FAFC",
+        "textColor": "#0F1F38",
+        "mutedTextColor": "#475569",
+        "borderColor": "#E2E8F0",
+        "ctaTextColor": "#FFFFFF"
+      },
+      "contact": {
+        "mode": "whatsapp",
+        "whatsappNumber": "+242068000000",
+        "whatsappMessage": "Bonjour Test, je souhaite en savoir plus sur Test.",
+        "paymentUrl": "",
+        "quoteEmail": "",
+        "currency": "FCFA",
+        "priceAmount": "15000"
+      },
+      "pages": {
+        "capture": {
+          "kicker": "Offre PME",
+          "headline": "Vendez plus vite vos produits sur WhatsApp",
+          "subheadline": "Découvrez le Pack test de Test, pensé pour les commerçants et PME qui veulent recevoir des commandes qualifiées sans perdre de temps.",
+          "bullets": [
+            "Présentation claire de votre offre pour rassurer vos acheteurs",
+            "Redirection directe vers votre WhatsApp pour conclure la vente",
+            "Adapté aux paiements mobiles (MTN MoMo, Airtel Money, Orange Money, Wave)"
+          ],
+          "formTitle": "Recevez les détails du Pack test",
+          "namePlaceholder": "Votre nom et prénom",
+          "contactPlaceholder": "Votre numéro WhatsApp",
+          "ctaLabel": "Accéder à l'offre",
+          "reassurance": "Vos coordonnées restent strictement confidentielles. Aucun spam.",
+          "imageUrl": "/src/assets/images/target_pme_africa_1798365069438.jpg",
+          "imageAlt": "Illustration pour Test",
+          "mediaType": "image"
+        },
+        "remerciement": {
+          "kicker": "Demande enregistrée",
+          "headline": "Merci, votre demande est bien prise en compte",
+          "message": "Vous pouvez maintenant consulter la présentation complète du Pack test et lancer votre commande sur WhatsApp quand vous êtes prêt.",
+          "nextSteps": [
+            "Cliquez sur le bouton ci-dessous pour découvrir le Pack test en détail.",
+            "Vérifiez que l'offre correspond aux besoins actuels de votre entreprise.",
+            "Écrivez-nous directement sur WhatsApp pour valider votre commande."
+          ],
+          "ctaLabel": "Voir la page de vente",
+          "secondaryNote": "Notre équipe répond rapidement depuis Brazzaville et Pointe-Noire.",
+          "imageUrl": "/src/assets/images/funnel_product_demo_1798335306878.jpg",
+          "imageAlt": "Espace de travail préparant les prochaines étapes",
+          "mediaType": "image"
+        },
+        "vente": {
+          "kicker": "Test — Pack test",
+          "headline": "Vendre plus vite grâce à un parcours de commande simple",
+          "subheadline": "Fini les longs échanges sans suite. Le Pack test structure votre offre et envoie les clients décidés directement sur votre WhatsApp.",
+          "primaryCtaLabel": "Commande sur WhatsApp",
+          "priceLabel": "15000 FCFA",
+          "priceNote": "Paiement unique par Mobile Money (MTN MoMo, Airtel Money, Orange Money, Wave) ou virement.",
+          "problemTitle": "Pourquoi vos prospects hésitent avant d'acheter",
+          "problemText": "Sur les réseaux sociaux, vos clients posent souvent les mêmes questions : quel est le prix, comment payer, comment recevoir le produit. Sans page claire, ils se lassent et partent voir ailleurs.",
+          "solutionTitle": "Une page directe pour encaisser plus vite",
+          "solutionText": "Le Pack test rassemble toutes les informations utiles au même endroit. Le client comprend votre offre en quelques secondes et clique pour passer sa commande sur WhatsApp.",
+          "featuresTitle": "Ce que comprend le Pack test",
+          "features": [
+            {
+              "title": "Structure orientée conversion",
+              "description": "Un enchaînement logique de sections qui répond aux questions fréquentes de vos acheteurs."
+            },
+            {
+              "title": "Bouton WhatsApp direct",
+              "description": "Le client démarre la conversation avec un message prêt à être envoyé pour confirmer sa commande."
+            },
+            {
+              "title": "Affichage mobile rapide",
+              "description": "Conçu pour charger vite sur téléphone, même avec une connexion internet modeste."
+            },
+            {
+              "title": "Compatibilité Mobile Money",
+              "description": "Vos modalités de paiement (MTN MoMo, Airtel Money, Orange Money, Wave) sont clairement indiquées."
+            }
+          ],
+          "testimonial": {
+            "name": "Cédric Mbemba",
+            "role": "Gérant de boutique, Pointe-Noire",
+            "quote": "Depuis que j'envoie ce lien à mes clients, je passe beaucoup moins de temps à répéter les prix et les conditions de livraison. Les personnes qui m'écrivent sur WhatsApp savent déjà ce qu'elles veulent."
+          },
+          "guaranteeTitle": "Accompagnement clair",
+          "guaranteeText": "Nous restons joignables sur WhatsApp après votre commande pour répondre à vos questions et vous aider à bien utiliser votre Pack test.",
+          "faqTitle": "Questions fréquentes",
+          "faq": [
+            {
+              "question": "Comment régler les 15000 FCFA ?",
+              "answer": "Le paiement se fait simplement par MTN MoMo, Airtel Money, Orange Money ou Wave. Les instructions vous sont transmises sur WhatsApp dès votre prise de contact."
+            },
+            {
+              "question": "Est-ce adapté à mon secteur d'activité ?",
+              "answer": "Oui. Le Pack test fonctionne pour la vente de produits physiques, les services locaux et toute PME qui conclut ses ventes sur WhatsApp."
+            },
+            {
+              "question": "Comment se passe la commande après mon clic ?",
+              "answer": "Vous êtes redirigé vers notre WhatsApp officiel. Un conseiller confirme avec vous les détails de votre Pack test avant de valider la commande."
+            }
+          ],
+          "closingHeadline": "Prêt à recevoir des commandes plus vite ?",
+          "closingText": "Passez à l'action maintenant et commandez votre Pack test au tarif de 15000 FCFA.",
+          "imageUrl": "/src/assets/images/target_pme_africa_1798365069438.jpg",
+          "imageAlt": "Présentation de Test",
+          "mediaType": "image"
+        }
+      },
+      "viewsCount": 0
+    },
+    {
       "id": "fnl-b7328eed",
       "slug": "logiciel-de-gestion-comptable-2",
       "title": "Logiciel de gestion comptable",

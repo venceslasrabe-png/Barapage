@@ -1,4 +1,8 @@
 import {
+  DEFAULT_COURSE_AVATAR_URL,
+  DEFAULT_IMAGES,
+} from '../src/shared/types.ts';
+import type {
   AffiliatePartner,
   AffiliateSettings,
   AutomationRule,
@@ -7,8 +11,6 @@ import {
   CouponItem,
   CrmContact,
   CrmTag,
-  DEFAULT_COURSE_AVATAR_URL,
-  DEFAULT_IMAGES,
   EmailBroadcast,
   EmailCampaign,
   ProductItem,

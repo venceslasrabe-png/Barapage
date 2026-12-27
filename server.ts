@@ -7,18 +7,22 @@ import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
 import { createServer as createViteServer } from 'vite';
 import {
+  CANONICAL_PAGE_ORDER,
+  DEFAULT_COURSE_AVATAR_URL,
+  DEFAULT_IMAGES,
+  DEFAULT_LOGO_URL,
+  THEME_PRESETS,
+  slugify,
+} from './src/shared/types.ts';
+import type {
   AffiliatePartner,
   AffiliateSettings,
   AutomationRule,
   BlogPost,
-  CANONICAL_PAGE_ORDER,
   CouponItem,
   CourseItem,
   CrmContact,
   CrmTag,
-  DEFAULT_COURSE_AVATAR_URL,
-  DEFAULT_IMAGES,
-  DEFAULT_LOGO_URL,
   EmailBroadcast,
   EmailCampaign,
   FunnelBriefInput,
@@ -28,8 +32,6 @@ import {
   MobileMoneyProviderId,
   MobileMoneyTransaction,
   ProductItem,
-  THEME_PRESETS,
-  slugify,
 } from './src/shared/types.ts';
 import { SEED_FUNNELS } from './src/shared/seedData.ts';
 import {
@@ -64,18 +66,26 @@ const STORE_PATH = path.resolve(DATA_DIR, 'store.json');
 
 const ALLOWED_MEDIA_MIME_EXT: Record<string, string> = {
   'image/png': 'png',
+  'image/x-png': 'png',
   'image/jpeg': 'jpg',
   'image/jpg': 'jpg',
+  'image/pjpeg': 'jpg',
   'image/webp': 'webp',
   'image/gif': 'gif',
   'image/svg+xml': 'svg',
+  'image/avif': 'avif',
+  'image/bmp': 'bmp',
+  'image/x-ms-bmp': 'bmp',
+  'image/heic': 'heic',
+  'image/heif': 'heif',
+  'image/tiff': 'tiff',
   'video/mp4': 'mp4',
   'video/webm': 'webm',
   'video/quicktime': 'mov',
   'video/x-m4v': 'm4v',
 };
 
-const SAFE_MEDIA_FILENAME = /^[a-zA-Z0-9_-]+\.(png|jpg|jpeg|webp|gif|svg|mp4|webm|mov|m4v)$/;
+const SAFE_MEDIA_FILENAME = /^[a-zA-Z0-9_-]+\.(png|jpg|jpeg|webp|gif|svg|avif|bmp|heic|heif|tiff|mp4|webm|mov|m4v)$/;
 
 interface BrandAssets {
   logoUrl?: string;
@@ -395,22 +405,55 @@ app.use(
   })
 );
 
+// JSON base64 image upload (avoids proxy/WAF issues with raw image/* binary request bodies)
+app.post('/api/upload-media-json', (req, res) => {
+  try {
+    const rawType = String(req.body?.mimeType || '').split(';')[0].trim().toLowerCase();
+    const rawBase64 = String(req.body?.dataBase64 || '').trim();
+    const ext = ALLOWED_MEDIA_MIME_EXT[rawType];
+    if (!ext || rawType.startsWith('video/')) {
+      res.status(400).json({
+        error: 'Format d’image non pris en charge. Utilisez PNG, JPG, WebP, GIF, SVG, AVIF ou BMP.',
+      });
+      return;
+    }
+    const cleanBase64 = rawBase64.replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '');
+    if (!cleanBase64) {
+      res.status(400).json({ error: 'Fichier image vide ou illisible.' });
+      return;
+    }
+    const buffer = Buffer.from(cleanBase64, 'base64');
+    if (buffer.length === 0) {
+      res.status(400).json({ error: 'Contenu image invalide.' });
+      return;
+    }
+    if (buffer.length > 5 * 1024 * 1024) {
+      res.status(413).json({ error: 'Image trop volumineuse après compression (max 5 Mo).' });
+      return;
+    }
+    if (!fs.existsSync(UPLOADS_DIR)) {
+      fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+    }
+    const filename = `media-${crypto.randomUUID()}.${ext}`;
+    const targetPath = path.resolve(UPLOADS_DIR, filename);
+    fs.writeFileSync(targetPath, buffer);
+    res.status(201).json({
+      url: `/api/media/${filename}`,
+      mimeType: rawType,
+      size: buffer.length,
+      kind: 'image',
+    });
+  } catch (err) {
+    console.error('Erreur upload-media-json:', err);
+    res.status(500).json({ error: 'Impossible d’enregistrer l’image sur le serveur.' });
+  }
+});
+
 // Binary desktop media upload for logos, images, and videos (MP4/WebM/MOV up to 60 MB)
 app.post(
   '/api/upload-media',
   express.raw({
-    type: [
-      'image/png',
-      'image/jpeg',
-      'image/jpg',
-      'image/webp',
-      'image/gif',
-      'image/svg+xml',
-      'video/mp4',
-      'video/webm',
-      'video/quicktime',
-      'video/x-m4v',
-    ],
+    type: Object.keys(ALLOWED_MEDIA_MIME_EXT),
     limit: '60mb',
   }),
   (req, res) => {
@@ -1162,11 +1205,11 @@ app.post('/api/emails/draft-ai', async (req, res) => {
     }
     const ai = getGeminiClient();
     const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
+      model: 'gemini-3.5-flash-lite',
+      generation_config: { thinking_level: 'minimal' },
       system_instruction:
         'Tu es un rédacteur commercial francophone basé en République du Congo. Rédige des messages courts, naturels et sans buzzwords. Réponds uniquement avec le JSON demandé.',
       input: `Rédige un ${channel === 'whatsapp' ? 'message WhatsApp court' : 'e-mail newsletter clair'} sur : "${topic}". Mentionne un appel à l'action concret (WhatsApp ou paiement Mobile Money MTN MoMo / Airtel Money selon le sujet).`,
-      generation_config: { thinking_level: 'low' },
       store: false,
       response_format: {
         type: 'text',
@@ -1628,11 +1671,11 @@ async function generateFunnelFromBrief(brief: FunnelBriefInput): Promise<FunnelP
   ].join('\n');
 
   const interaction = await ai.interactions.create({
-    model: 'gemini-helium',
+    model: 'gemini-3.5-flash-lite',
     system_instruction:
       'Tu es un rédacteur commercial francophone senior basé en République du Congo, expert des marchés d’Afrique centrale (CEMAC), de la RDC, de l’Afrique de l’Ouest et de la francophonie. Tu conçois des tunnels de vente sobres, crédibles et orientés conversion WhatsApp, Mobile Money (MTN MoMo, Airtel Money, Orange Money, Wave) et demande de devis. Réponds uniquement avec le JSON demandé.',
     input: prompt,
-    generation_config: { thinking_level: 'low' },
+    generation_config: { thinking_level: 'minimal' },
     store: false,
     response_format: {
       type: 'text',
@@ -1821,11 +1864,11 @@ app.post('/api/regenerate-page', async (req, res) => {
     ].join('\n');
 
     const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
+      model: 'gemini-3.5-flash-lite',
       system_instruction:
         'Tu es un rédacteur commercial francophone senior. Réponds strictement avec le JSON demandé, sans markdown ni texte autour.',
       input: prompt,
-      generation_config: { thinking_level: 'low' },
+      generation_config: { thinking_level: 'minimal' },
       store: false,
       response_format: {
         type: 'text',

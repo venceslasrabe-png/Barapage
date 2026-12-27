@@ -138,11 +138,14 @@ export function CoursesPage({ courses, onChange }: CoursesPageProps) {
     e.target.value = '';
     if (!file || !selected) return;
     setUploadingHeaderAvatar(true);
+    setMediaError(null);
     try {
       const uploaded = await uploadDesktopMedia(file, 'image');
       await saveCourse({ ...selected, instructorAvatarUrl: uploaded.url });
-    } catch {
-      // ignore invalid file
+    } catch (err) {
+      setMediaError(
+        err instanceof Error ? err.message : 'Impossible d’importer la photo de profil.'
+      );
     } finally {
       setUploadingHeaderAvatar(false);
     }
@@ -369,7 +372,7 @@ export function CoursesPage({ courses, onChange }: CoursesPageProps) {
                       )}
                       <input
                         type="file"
-                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        accept="image/*"
                         onChange={handleQuickHeaderAvatarUpload}
                         disabled={uploadingHeaderAvatar}
                         className="sr-only"
@@ -392,7 +395,7 @@ export function CoursesPage({ courses, onChange }: CoursesPageProps) {
                         {uploadingHeaderAvatar ? 'Import…' : 'Changer la photo'}
                         <input
                           type="file"
-                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          accept="image/*"
                           onChange={handleQuickHeaderAvatarUpload}
                           disabled={uploadingHeaderAvatar}
                           className="sr-only"
@@ -432,6 +435,11 @@ export function CoursesPage({ courses, onChange }: CoursesPageProps) {
                   </button>
                 </div>
               </div>
+              {mediaError && !showCourseModal && (
+                <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                  {mediaError}
+                </p>
+              )}
 
               {/* Modules */}
               <div className="space-y-5">
@@ -616,7 +624,7 @@ export function CoursesPage({ courses, onChange }: CoursesPageProps) {
                       <span>Importer depuis le bureau</span>
                       <input
                         type="file"
-                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        accept="image/*"
                         onChange={handleUploadFormAvatar}
                         disabled={uploadingAvatar}
                         className="sr-only"
@@ -667,7 +675,7 @@ export function CoursesPage({ courses, onChange }: CoursesPageProps) {
                     <span>Importer</span>
                     <input
                       type="file"
-                      accept="image/png,image/jpeg,image/webp,image/gif"
+                      accept="image/*"
                       onChange={handleUploadFormCover}
                       disabled={uploadingCover}
                       className="sr-only"

@@ -140,7 +140,7 @@ export function SettingsPage({
               <span>{logoUrl ? 'Remplacer le logo' : 'Importer un logo'}</span>
               <input
                 type="file"
-                accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif"
+                accept="image/*"
                 onChange={handleLogoUpload}
                 disabled={uploadingLogo}
                 className="sr-only"

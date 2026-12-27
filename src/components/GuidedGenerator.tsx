@@ -157,7 +157,7 @@ export function GuidedGenerator({
       });
       const startResult = await readJsonResponse<{ jobId?: string; error?: string }>(
         startResponse,
-        'Impossible de démarrer la génération IA.'
+        `Impossible de démarrer la génération IA (code ${startResponse.status}).`
       );
       if (startResult.error || !startResult.data?.jobId) {
         throw new Error(startResult.error || 'La génération IA n’a pas pu démarrer.');
@@ -598,7 +598,7 @@ export function GuidedGenerator({
                   </span>
                   <input
                     type="file"
-                    accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif"
+                    accept="image/*"
                     onChange={handleUploadLogo}
                     disabled={uploadingLogo}
                     className="sr-only"

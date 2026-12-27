@@ -14,6 +14,7 @@ export function BlogPage({ posts, onChange }: BlogPageProps) {
   const [showNew, setShowNew] = useState(false);
   const [reading, setReading] = useState<BlogPost | null>(null);
   const [uploadingCover, setUploadingCover] = useState(false);
+  const [coverError, setCoverError] = useState('');
 
   const [form, setForm] = useState({
     title: '',
@@ -29,11 +30,12 @@ export function BlogPage({ posts, onChange }: BlogPageProps) {
     e.target.value = '';
     if (!file) return;
     setUploadingCover(true);
+    setCoverError('');
     try {
       const uploaded = await uploadDesktopMedia(file, 'image');
       setForm((p) => ({ ...p, coverUrl: uploaded.url }));
-    } catch {
-      // ignore invalid file
+    } catch (err) {
+      setCoverError(err instanceof Error ? err.message : 'Impossible d’importer l’image.');
     } finally {
       setUploadingCover(false);
     }
@@ -221,18 +223,19 @@ export function BlogPage({ posts, onChange }: BlogPageProps) {
                   </select>
                 </label>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="space-y-1.5">
                 <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50">
                   {uploadingCover ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
                   <span>Importer une image de couverture</span>
                   <input
                     type="file"
-                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    accept="image/*"
                     onChange={handleUploadCover}
                     disabled={uploadingCover}
                     className="sr-only"
                   />
                 </label>
+                {coverError && <p className="text-xs text-red-700">{coverError}</p>}
               </div>
               <label className="block">
                 <span className="block text-xs font-medium text-slate-700 mb-1">Résumé</span>
