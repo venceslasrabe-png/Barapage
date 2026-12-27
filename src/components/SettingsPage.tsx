@@ -1,7 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Loader2, Save, Trash2, Upload, Video } from 'lucide-react';
+import { ExternalLink, Loader2, LogOut, Save, Trash2, Upload, Video } from 'lucide-react';
 import { MobileMoneyProviderInfo } from '../shared/types';
 import { uploadDesktopMedia } from '../shared/mediaUpload';
+import {
+  firebaseConsoleLinks,
+  firebaseProjectId,
+  firestoreDatabaseId,
+} from '../lib/firebase';
+import { useFirebase } from '../contexts/FirebaseProvider';
 import { WhatsAppConfigField } from './WhatsAppConfigField';
 
 interface SettingsPageProps {
@@ -33,6 +39,7 @@ export function SettingsPage({
   const [savingWa, setSavingWa] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [providers, setProviders] = useState<MobileMoneyProviderInfo[]>([]);
+  const { user, authReady, authError, signInWithGoogle, signOutUser } = useFirebase();
 
   useEffect(() => {
     setPhone(whatsappNumber || '+242');
@@ -220,6 +227,78 @@ export function SettingsPage({
                 {p.configured ? `Actif (${p.mode})` : 'Variables serveur à définir'}
               </span>
             </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Firebase Console & Google Auth */}
+      <section className="rounded-xl border border-slate-200 bg-white p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+          <div>
+            <h2 className="font-display text-base font-bold text-[#0F1F38]">
+              Console Firebase & compte connecté
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Projet : <span className="font-mono text-[#0F1F38]">{firebaseProjectId}</span> · Base :{' '}
+              <span className="font-mono text-[#0F1F38] break-all">{firestoreDatabaseId}</span>
+            </p>
+          </div>
+          {authReady && (
+            user ? (
+              <div className="flex items-center gap-3 shrink-0">
+                <div className="flex items-center gap-2">
+                  {user.photoURL && (
+                    <img
+                      src={user.photoURL}
+                      alt={user.displayName || user.email || 'Compte'}
+                      referrerPolicy="no-referrer"
+                      className="h-7 w-7 rounded-full object-cover border border-slate-200"
+                    />
+                  )}
+                  <span className="text-xs font-medium text-[#0F1F38] max-w-[160px] truncate">
+                    {user.displayName || user.email}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={signOutUser}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span>Déconnexion</span>
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={signInWithGoogle}
+                className="inline-flex items-center justify-center rounded-lg bg-[#0F1F38] px-4 py-2 text-xs font-semibold text-white hover:bg-[#162C4E] whitespace-nowrap shrink-0"
+              >
+                Connexion Google
+              </button>
+            )
+          )}
+        </div>
+
+        {authError && <p className="text-xs text-red-700">{authError}</p>}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+          {[
+            { label: 'Vue d’ensemble', href: firebaseConsoleLinks.overview },
+            { label: 'Base Firestore', href: firebaseConsoleLinks.firestore },
+            { label: 'Authentification', href: firebaseConsoleLinks.auth },
+            { label: 'Règles de sécurité', href: firebaseConsoleLinks.rules },
+          ].map((item) => (
+            <a
+              key={item.label}
+              href={item.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 text-xs font-semibold text-[#0F1F38] hover:border-[#EA580C] hover:text-[#C2410C] transition-colors"
+            >
+              <span>{item.label}</span>
+              <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+            </a>
           ))}
         </div>
       </section>

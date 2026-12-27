@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Loader2, Plus, Send, Sparkles, Trash2, X } from 'lucide-react';
 import { CrmTag, EmailBroadcast, EmailCampaign } from '../shared/types';
+import { readJsonResponse } from '../shared/safeFetch';
 
 interface EmailsPageProps {
   broadcasts: EmailBroadcast[];
@@ -42,14 +43,19 @@ export function EmailsPage({ broadcasts, campaigns, tags, onChange }: EmailsPage
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ topic: aiTopic.trim(), channel: bForm.channel }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Rédaction IA impossible.');
-      if (data.draft) {
+      const parsed = await readJsonResponse<{
+        draft?: { subject?: string; preheader?: string; body?: string };
+        error?: string;
+      }>(res, 'La rédaction IA n’a pas abouti. Veuillez réessayer.');
+      if (parsed.error) throw new Error(parsed.error);
+      const data = parsed.data || {};
+      const draft = data.draft;
+      if (draft) {
         setBForm((p) => ({
           ...p,
-          subject: data.draft.subject || p.subject,
-          preheader: data.draft.preheader || p.preheader,
-          body: data.draft.body || p.body,
+          subject: draft.subject || p.subject,
+          preheader: draft.preheader || p.preheader,
+          body: draft.body || p.body,
         }));
       }
     } catch (err) {

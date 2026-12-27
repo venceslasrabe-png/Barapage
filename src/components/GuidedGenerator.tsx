@@ -11,6 +11,7 @@ import {
   THEME_PRESETS,
 } from '../shared/types';
 import { formatFileSize, uploadDesktopMedia } from '../shared/mediaUpload';
+import { readJsonResponse } from '../shared/safeFetch';
 import { WhatsAppConfigField } from './WhatsAppConfigField';
 
 interface GuidedGeneratorProps {
@@ -149,16 +150,49 @@ export function GuidedGenerator({
 
     setLoading(true);
     try {
-      const response = await fetch('/api/generate-funnel', {
+      const startResponse = await fetch('/api/generate-funnel/start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || 'La génération IA n’a pas pu aboutir.');
+      const startResult = await readJsonResponse<{ jobId?: string; error?: string }>(
+        startResponse,
+        'Impossible de démarrer la génération IA.'
+      );
+      if (startResult.error || !startResult.data?.jobId) {
+        throw new Error(startResult.error || 'La génération IA n’a pas pu démarrer.');
       }
-      onGenerated(data.funnel as FunnelProject);
+
+      const jobId = startResult.data.jobId;
+      const deadline = Date.now() + 180_000;
+      let generatedFunnel: FunnelProject | null = null;
+
+      while (Date.now() < deadline) {
+        await new Promise((resolve) => window.setTimeout(resolve, 1800));
+        const statusResponse = await fetch(`/api/generate-funnel/status/${encodeURIComponent(jobId)}`);
+        const statusResult = await readJsonResponse<{
+          status?: 'pending' | 'done' | 'error';
+          funnel?: FunnelProject;
+          error?: string;
+        }>(statusResponse, 'Impossible de suivre l’avancement de la génération IA.');
+
+        if (statusResult.error) {
+          throw new Error(statusResult.error);
+        }
+        if (statusResult.data?.status === 'error') {
+          throw new Error(statusResult.data.error || 'La génération IA a échoué.');
+        }
+        if (statusResult.data?.status === 'done' && statusResult.data.funnel) {
+          generatedFunnel = statusResult.data.funnel;
+          break;
+        }
+      }
+
+      if (!generatedFunnel) {
+        throw new Error('La génération prend plus de temps que prévu. Merci de réessayer.');
+      }
+
+      onGenerated(generatedFunnel);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur réseau lors de la génération.');
     } finally {

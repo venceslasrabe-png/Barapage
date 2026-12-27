@@ -27,6 +27,7 @@ import {
   THEME_PRESETS,
 } from '../shared/types';
 import { formatFileSize, uploadDesktopMedia } from '../shared/mediaUpload';
+import { readJsonResponse } from '../shared/safeFetch';
 import { FunnelPageRenderer } from './FunnelPageRenderer';
 import { WhatsAppConfigField } from './WhatsAppConfigField';
 
@@ -171,8 +172,14 @@ export function FunnelEditor({
           instruction: regenInstruction.trim() || undefined,
         }),
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'La réécriture IA a échoué.');
+      const parsed = await readJsonResponse<{ content?: Record<string, unknown>; error?: string }>(
+        response,
+        'La réécriture IA a pris trop de temps ou n’a pas renvoyé de résultat.'
+      );
+      if (parsed.error || !parsed.data?.content) {
+        throw new Error(parsed.error || 'La réécriture IA a échoué.');
+      }
+      const data = parsed.data;
 
       const next: FunnelProject = {
         ...funnel,

@@ -208,6 +208,31 @@ function getGeminiClient(): GoogleGenAI {
   });
 }
 
+function parseModelJson<T>(rawText: string | undefined): T {
+  const cleaned = (rawText || '').trim();
+  if (!cleaned) {
+    throw new Error('Réponse vide reçue du modèle IA.');
+  }
+  const withoutFence = cleaned
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  try {
+    return JSON.parse(withoutFence) as T;
+  } catch {
+    const firstBrace = withoutFence.indexOf('{');
+    const lastBrace = withoutFence.lastIndexOf('}');
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      try {
+        return JSON.parse(withoutFence.slice(firstBrace, lastBrace + 1)) as T;
+      } catch {
+        // fall through to clear French error
+      }
+    }
+    throw new Error('Le modèle IA a renvoyé une réponse incomplète. Veuillez réessayer.');
+  }
+}
+
 function extractGeminiError(err: unknown): { status: number; message: string } {
   const raw = err instanceof Error ? err.message : String(err);
   if (raw.includes('PERMISSION_DENIED') || raw.includes('API_KEY_INVALID') || raw.includes('non configurée')) {
@@ -1157,7 +1182,7 @@ app.post('/api/emails/draft-ai', async (req, res) => {
         },
       },
     });
-    const parsed = JSON.parse(interaction.output_text?.trim() || '{}');
+    const parsed = parseModelJson<Record<string, unknown>>(interaction.output_text);
     res.json({ draft: parsed });
   } catch (err) {
     const info = extractGeminiError(err);
@@ -1542,6 +1567,212 @@ app.delete('/api/affiliates/:id', (req, res) => {
   res.json({ ok: true });
 });
 
+interface FunnelGenerationJob {
+  id: string;
+  status: 'pending' | 'done' | 'error';
+  funnel?: FunnelProject;
+  error?: string;
+  createdAt: number;
+}
+
+const funnelJobs = new Map<string, FunnelGenerationJob>();
+
+function pruneOldFunnelJobs() {
+  const cutoff = Date.now() - 15 * 60 * 1000;
+  for (const [id, job] of funnelJobs.entries()) {
+    if (job.createdAt < cutoff) funnelJobs.delete(id);
+  }
+}
+
+async function generateFunnelFromBrief(brief: FunnelBriefInput): Promise<FunnelProject> {
+  const ai = getGeminiClient();
+  const targetDesc =
+    brief.target === 'formateur'
+      ? 'Formateur / coach (objectif : tunnel complet, inscription et paiement Mobile Money ou carte)'
+      : brief.target === 'pme'
+        ? 'PME / commerce (objectif : page de vente et commande directe sur WhatsApp)'
+        : 'Entreprise B2B (objectif : page de capture et demande de devis qualifiée)';
+
+  const modeDesc =
+    brief.mode === 'whatsapp'
+      ? 'Commande sur WhatsApp'
+      : brief.mode === 'paiement'
+        ? 'Paiement en ligne / Mobile Money'
+        : 'Demande de devis';
+
+  const priceContext = brief.priceAmount?.trim()
+    ? `${brief.priceAmount.trim()} ${brief.currency}`
+    : brief.mode === 'devis'
+      ? 'Sur devis'
+      : `Prix à définir (${brief.currency})`;
+
+  const prompt = [
+    `Rédige en français naturel, clair et convaincant le contenu complet des 3 pages d'un tunnel de vente pour la plateforme Bara Page.`,
+    `Cible : ${targetDesc}`,
+    `Marque : ${brief.brandName || brief.title}`,
+    `Titre du projet : ${brief.title}`,
+    `Offre : ${brief.offerSummary}`,
+    `Client visé : ${brief.audienceSummary || 'Public francophone intéressé par cette offre'}`,
+    `Promesse principale : ${brief.promiseSummary}`,
+    `Action finale : ${modeDesc}`,
+    `Tarif affiché : ${priceContext}`,
+    `Ton souhaité : ${brief.tone || 'direct'}`,
+    `Contraintes éditoriales :`,
+    `- Zéro jargon marketing vide (évite "propulsez", "révolutionnez", "libérez votre potentiel", "boostez", "incontournable").`,
+    `- Phrases courtes, concrètes, orientées résultat vérifiable et adaptées aux réalités de la République du Congo (Brazzaville, Pointe-Noire) et du reste de la zone francophone.`,
+    `- Sur la page capture : 3 puces précises (bullets), kicker concis sans guillemets.`,
+    `- Sur la page remerciement : 3 étapes suivantes (nextSteps) claires.`,
+    `- Sur la page vente : exactement 4 éléments dans features, 1 témoignage réaliste et sobre (prénom et nom francophones crédibles, sans exagération chiffrée inventée), exactement 3 questions dans faq.`,
+    `- Ne mentionne jamais de chiffres ou statistiques fabriqués dans le témoignage.`,
+    `- Le texte du bouton principal de la page vente doit correspondre à "${modeDesc}".`,
+  ].join('\n');
+
+  const interaction = await ai.interactions.create({
+    model: 'gemini-helium',
+    system_instruction:
+      'Tu es un rédacteur commercial francophone senior basé en République du Congo, expert des marchés d’Afrique centrale (CEMAC), de la RDC, de l’Afrique de l’Ouest et de la francophonie. Tu conçois des tunnels de vente sobres, crédibles et orientés conversion WhatsApp, Mobile Money (MTN MoMo, Airtel Money, Orange Money, Wave) et demande de devis. Réponds uniquement avec le JSON demandé.',
+    input: prompt,
+    generation_config: { thinking_level: 'low' },
+    store: false,
+    response_format: {
+      type: 'text',
+      mime_type: 'application/json',
+      schema: funnelContentSchema,
+    },
+  });
+
+  const generated = parseModelJson<{
+    capture: Omit<FunnelProject['pages']['capture'], 'imageUrl' | 'imageAlt'>;
+    remerciement: Omit<FunnelProject['pages']['remerciement'], 'imageUrl' | 'imageAlt'>;
+    vente: Omit<FunnelProject['pages']['vente'], 'imageUrl' | 'imageAlt'>;
+  }>(interaction.output_text);
+
+  const baseTheme = THEME_PRESETS.find((t) => t.id === brief.themeId) || THEME_PRESETS[0];
+  const theme = brief.customPrimaryColor
+    ? { ...baseTheme, primaryColor: brief.customPrimaryColor }
+    : { ...baseTheme };
+
+  const defaultImg =
+    brief.target === 'formateur'
+      ? DEFAULT_IMAGES.formateur
+      : brief.target === 'pme'
+        ? DEFAULT_IMAGES.pme
+        : DEFAULT_IMAGES.entreprise;
+
+  const now = new Date().toISOString();
+  const id = `fnl-${crypto.randomUUID().slice(0, 8)}`;
+  const funnel: FunnelProject = {
+    id,
+    slug: makeUniqueSlug(brief.title),
+    title: brief.title.trim(),
+    brandName: (brief.brandName || brief.title).trim(),
+    logoUrl: brief.logoUrl?.trim() || undefined,
+    showBrandNameWithLogo: false,
+    target: brief.target,
+    tone: brief.tone || 'direct',
+    status: 'brouillon',
+    createdAt: now,
+    updatedAt: now,
+    offerSummary: brief.offerSummary.trim(),
+    audienceSummary: (brief.audienceSummary || '').trim(),
+    promiseSummary: brief.promiseSummary.trim(),
+    pageOrder: CANONICAL_PAGE_ORDER,
+    theme,
+    contact: {
+      mode: brief.mode,
+      whatsappNumber: brief.whatsappNumber?.trim() || '+242060000000',
+      whatsappMessage:
+        brief.whatsappMessage?.trim() ||
+        `Bonjour ${brief.brandName || brief.title}, je souhaite en savoir plus sur ${brief.title}.`,
+      paymentUrl: brief.paymentUrl?.trim() || '',
+      quoteEmail: brief.quoteEmail?.trim() || '',
+      currency: brief.currency || 'FCFA',
+      priceAmount: brief.priceAmount?.trim() || '',
+    },
+    pages: {
+      capture: {
+        ...generated.capture,
+        bullets: (generated.capture.bullets || []).slice(0, 4),
+        imageUrl: defaultImg,
+        imageAlt: `Illustration pour ${brief.title}`,
+        videoUrl: brief.introVideoUrl?.trim() || undefined,
+        mediaType: brief.introVideoUrl?.trim() ? 'video' : 'image',
+      },
+      remerciement: {
+        ...generated.remerciement,
+        nextSteps: (generated.remerciement.nextSteps || []).slice(0, 4),
+        imageUrl: DEFAULT_IMAGES.demo,
+        imageAlt: 'Espace de travail préparant les prochaines étapes',
+        mediaType: 'image',
+      },
+      vente: {
+        ...generated.vente,
+        features: (generated.vente.features || []).slice(0, 4),
+        faq: (generated.vente.faq || []).slice(0, 4),
+        imageUrl: defaultImg,
+        imageAlt: `Présentation de ${brief.title}`,
+        videoUrl: brief.introVideoUrl?.trim() || undefined,
+        mediaType: brief.introVideoUrl?.trim() ? 'video' : 'image',
+      },
+    },
+    viewsCount: 0,
+  };
+
+  store.funnels.unshift(funnel);
+  persistStore(store);
+  return funnel;
+}
+
+app.post('/api/generate-funnel/start', (req, res) => {
+  const brief = req.body as FunnelBriefInput;
+  if (!brief || !brief.title?.trim() || !brief.offerSummary?.trim() || !brief.promiseSummary?.trim()) {
+    res.status(400).json({
+      error: 'Merci de compléter le titre, la description de l’offre et la promesse principale.',
+    });
+    return;
+  }
+
+  pruneOldFunnelJobs();
+  const jobId = `job-${crypto.randomUUID().slice(0, 12)}`;
+  const job: FunnelGenerationJob = {
+    id: jobId,
+    status: 'pending',
+    createdAt: Date.now(),
+  };
+  funnelJobs.set(jobId, job);
+
+  void generateFunnelFromBrief(brief)
+    .then((funnel) => {
+      job.status = 'done';
+      job.funnel = funnel;
+    })
+    .catch((err) => {
+      console.error('Erreur generate-funnel (async job):', err);
+      const info = extractGeminiError(err);
+      job.status = 'error';
+      job.error = info.message;
+    });
+
+  res.status(202).json({ jobId, status: 'pending' });
+});
+
+app.get('/api/generate-funnel/status/:jobId', (req, res) => {
+  const job = funnelJobs.get(req.params.jobId);
+  if (!job) {
+    res.status(404).json({ error: 'Tâche de génération introuvable ou expirée.' });
+    return;
+  }
+  if (job.status === 'done') {
+    res.json({ status: 'done', funnel: job.funnel });
+    return;
+  }
+  if (job.status === 'error') {
+    res.json({ status: 'error', error: job.error || 'La génération IA a échoué.' });
+    return;
+  }
+  res.json({ status: 'pending' });
+});
+
 app.post('/api/generate-funnel', async (req, res) => {
   try {
     const brief = req.body as FunnelBriefInput;
@@ -1552,145 +1783,7 @@ app.post('/api/generate-funnel', async (req, res) => {
       return;
     }
 
-    const ai = getGeminiClient();
-    const targetDesc =
-      brief.target === 'formateur'
-        ? 'Formateur / coach (objectif : tunnel complet, inscription et paiement Mobile Money ou carte)'
-        : brief.target === 'pme'
-          ? 'PME / commerce (objectif : page de vente et commande directe sur WhatsApp)'
-          : 'Entreprise B2B (objectif : page de capture et demande de devis qualifiée)';
-
-    const modeDesc =
-      brief.mode === 'whatsapp'
-        ? 'Commande sur WhatsApp'
-        : brief.mode === 'paiement'
-          ? 'Paiement en ligne / Mobile Money'
-          : 'Demande de devis';
-
-    const priceContext = brief.priceAmount?.trim()
-      ? `${brief.priceAmount.trim()} ${brief.currency}`
-      : brief.mode === 'devis'
-        ? 'Sur devis'
-        : `Prix à définir (${brief.currency})`;
-
-    const prompt = [
-      `Rédige en français naturel, clair et convaincant le contenu complet des 3 pages d'un tunnel de vente pour la plateforme Bara Page.`,
-      `Cible : ${targetDesc}`,
-      `Marque : ${brief.brandName || brief.title}`,
-      `Titre du projet : ${brief.title}`,
-      `Offre : ${brief.offerSummary}`,
-      `Client visé : ${brief.audienceSummary || 'Public francophone intéressé par cette offre'}`,
-      `Promesse principale : ${brief.promiseSummary}`,
-      `Action finale : ${modeDesc}`,
-      `Tarif affiché : ${priceContext}`,
-      `Ton souhaité : ${brief.tone || 'direct'}`,
-      `Contraintes éditoriales :`,
-      `- Zéro jargon marketing vide (évite "propulsez", "révolutionnez", "libérez votre potentiel", "boostez", "incontournable").`,
-      `- Phrases courtes, concrètes, orientées résultat vérifiable et adaptées aux réalités de la République du Congo (Brazzaville, Pointe-Noire) et du reste de la zone francophone.`,
-      `- Sur la page capture : 3 puces précises (bullets), kicker concis sans guillemets.`,
-      `- Sur la page remerciement : 3 étapes suivantes (nextSteps) claires.`,
-      `- Sur la page vente : exactement 4 éléments dans features, 1 témoignage réaliste et sobre (prénom et nom francophones crédibles, sans exagération chiffrée inventée), exactement 3 questions dans faq.`,
-      `- Ne mentionne jamais de chiffres ou statistiques fabriqués dans le témoignage.`,
-      `- Le texte du bouton principal de la page vente doit correspondre à "${modeDesc}".`,
-    ].join('\n');
-
-    const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
-      system_instruction:
-        'Tu es un rédacteur commercial francophone senior basé en République du Congo, expert des marchés d’Afrique centrale (CEMAC), de la RDC, de l’Afrique de l’Ouest et de la francophonie. Tu conçois des tunnels de vente sobres, crédibles et orientés conversion WhatsApp, Mobile Money (MTN MoMo, Airtel Money, Orange Money, Wave) et demande de devis. Réponds uniquement avec le JSON demandé.',
-      input: prompt,
-      generation_config: { thinking_level: 'low' },
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: funnelContentSchema,
-      },
-    });
-
-    const rawText = interaction.output_text?.trim();
-    if (!rawText) {
-      throw new Error('Réponse vide reçue du modèle IA.');
-    }
-    const generated = JSON.parse(rawText) as {
-      capture: Omit<FunnelProject['pages']['capture'], 'imageUrl' | 'imageAlt'>;
-      remerciement: Omit<FunnelProject['pages']['remerciement'], 'imageUrl' | 'imageAlt'>;
-      vente: Omit<FunnelProject['pages']['vente'], 'imageUrl' | 'imageAlt'>;
-    };
-
-    const baseTheme = THEME_PRESETS.find((t) => t.id === brief.themeId) || THEME_PRESETS[0];
-    const theme = brief.customPrimaryColor
-      ? { ...baseTheme, primaryColor: brief.customPrimaryColor }
-      : { ...baseTheme };
-
-    const defaultImg =
-      brief.target === 'formateur'
-        ? DEFAULT_IMAGES.formateur
-        : brief.target === 'pme'
-          ? DEFAULT_IMAGES.pme
-          : DEFAULT_IMAGES.entreprise;
-
-    const now = new Date().toISOString();
-    const id = `fnl-${crypto.randomUUID().slice(0, 8)}`;
-    const funnel: FunnelProject = {
-      id,
-      slug: makeUniqueSlug(brief.title),
-      title: brief.title.trim(),
-      brandName: (brief.brandName || brief.title).trim(),
-      logoUrl: brief.logoUrl?.trim() || undefined,
-      showBrandNameWithLogo: false,
-      target: brief.target,
-      tone: brief.tone || 'direct',
-      status: 'brouillon',
-      createdAt: now,
-      updatedAt: now,
-      offerSummary: brief.offerSummary.trim(),
-      audienceSummary: (brief.audienceSummary || '').trim(),
-      promiseSummary: brief.promiseSummary.trim(),
-      pageOrder: CANONICAL_PAGE_ORDER,
-      theme,
-      contact: {
-        mode: brief.mode,
-        whatsappNumber: brief.whatsappNumber?.trim() || '+242060000000',
-        whatsappMessage:
-          brief.whatsappMessage?.trim() ||
-          `Bonjour ${brief.brandName || brief.title}, je souhaite en savoir plus sur ${brief.title}.`,
-        paymentUrl: brief.paymentUrl?.trim() || '',
-        quoteEmail: brief.quoteEmail?.trim() || '',
-        currency: brief.currency || 'FCFA',
-        priceAmount: brief.priceAmount?.trim() || '',
-      },
-      pages: {
-        capture: {
-          ...generated.capture,
-          bullets: (generated.capture.bullets || []).slice(0, 4),
-          imageUrl: defaultImg,
-          imageAlt: `Illustration pour ${brief.title}`,
-          videoUrl: brief.introVideoUrl?.trim() || undefined,
-          mediaType: brief.introVideoUrl?.trim() ? 'video' : 'image',
-        },
-        remerciement: {
-          ...generated.remerciement,
-          nextSteps: (generated.remerciement.nextSteps || []).slice(0, 4),
-          imageUrl: DEFAULT_IMAGES.demo,
-          imageAlt: 'Espace de travail préparant les prochaines étapes',
-          mediaType: 'image',
-        },
-        vente: {
-          ...generated.vente,
-          features: (generated.vente.features || []).slice(0, 4),
-          faq: (generated.vente.faq || []).slice(0, 4),
-          imageUrl: defaultImg,
-          imageAlt: `Présentation de ${brief.title}`,
-          videoUrl: brief.introVideoUrl?.trim() || undefined,
-          mediaType: brief.introVideoUrl?.trim() ? 'video' : 'image',
-        },
-      },
-      viewsCount: 0,
-    };
-
-    store.funnels.unshift(funnel);
-    persistStore(store);
+    const funnel = await generateFunnelFromBrief(brief);
     res.status(201).json({ funnel });
   } catch (err) {
     console.error('Erreur generate-funnel:', err);
@@ -1741,11 +1834,7 @@ app.post('/api/regenerate-page', async (req, res) => {
       },
     });
 
-    const rawText = interaction.output_text?.trim();
-    if (!rawText) {
-      throw new Error('Réponse vide reçue du modèle IA.');
-    }
-    const updatedContent = JSON.parse(rawText) as Record<string, unknown>;
+    const updatedContent = parseModelJson<Record<string, unknown>>(interaction.output_text);
     res.json({ pageKey, content: updatedContent });
   } catch (err) {
     console.error('Erreur regenerate-page:', err);
