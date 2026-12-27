@@ -393,6 +393,39 @@ function makeUniqueSlug(base: string, existingId?: string): string {
 }
 
 const app = express();
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+
+// Routes accessibles aux visiteurs ; tout le reste de /api est réservé
+const PUBLIC_API: Array<[string, RegExp]> = [
+  ['GET', /^\/api\/funnels\/[^/]+$/],
+  ['POST', /^\/api\/funnels\/[^/]+\/view$/],
+  ['POST', /^\/api\/leads$/],
+  ['GET', /^\/api\/brand$/],
+  ['GET', /^\/api\/media\/[^/]+$/],
+  ['GET', /^\/api\/payments\/providers$/],
+  ['POST', /^\/api\/payments\/initiate$/],
+  ['GET', /^\/api\/payments\/status\/[^/]+$/],
+  ['POST', /^\/api\/payments\/webhooks\/[^/]+$/],
+];
+
+function isAdmin(req: express.Request): boolean {
+  if (!ADMIN_PASSWORD) return false;
+  const expected = 'Basic ' + Buffer.from(`admin:${ADMIN_PASSWORD}`).toString('base64');
+  return req.headers.authorization === expected;
+}
+
+app.get('/admin', (req, res) => {
+  if (isAdmin(req)) return res.redirect('/');
+  res.set('WWW-Authenticate', 'Basic realm="Bara Page"').status(401).send('Accès réservé');
+});
+
+app.use((req, res, next) => {
+  if (process.env.NODE_ENV !== 'production') return next();
+  const p = req.path.toLowerCase().replace(/\/+$/, '');
+  if (!p.startsWith('/api')) return next();
+  if (isAdmin(req) || PUBLIC_API.some(([m, r]) => m === req.method && r.test(p))) return next();
+  res.status(401).json({ error: 'Accès réservé.' });
+});
 app.use(
   express.json({
     limit: '6mb',
